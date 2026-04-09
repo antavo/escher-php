@@ -50,7 +50,7 @@ class Escher
      * @return mixed
      * @throws Exception
      */
-    public function authenticate($keyDB, array $serverVars = null, $requestBody = null)
+    public function authenticate($keyDB, ?array $serverVars = null, $requestBody = null)
     {
         $serverVars = null === $serverVars ? $_SERVER : $serverVars;
         $requestBody = null === $requestBody ? $this->fetchRequestBodyFor($serverVars['REQUEST_METHOD']) : $requestBody;
@@ -68,9 +68,9 @@ class Escher
         return $authElements->getAccessKeyId();
     }
 
-    public function presignUrl($accessKeyId, $secretKey, $url, $expires = Escher::DEFAULT_EXPIRES, \DateTime $date = null)
+    public function presignUrl($accessKeyId, $secretKey, $url, $expires = Escher::DEFAULT_EXPIRES, ?\DateTime $date = null)
     {
-        $date = $date ? $date : self::now();
+        $date = $date ?: self::now();
         $url = $this->appendSigningParams($accessKeyId, $url, $date, $expires);
 
         list($host, $path, $query) = $this->parseUrl($url);
@@ -90,9 +90,9 @@ class Escher
         return $url;
     }
 
-    public function signRequest($accessKeyId, $secretKey, $method, $url, $requestBody, $headerList = array(), $headersToSign = array(), \DateTime $date = null)
+    public function signRequest($accessKeyId, $secretKey, $method, $url, $requestBody, $headerList = array(), $headersToSign = array(), ?\DateTime $date = null)
     {
-        $date = $date ? $date : self::now();
+        $date = $date ?: self::now();
         list($host, $path, $query) = $this->parseUrl($url);
         list($headerList, $headersToSign) = $this->addMandatoryHeaders(
             $headerList, $headersToSign, $this->dateHeaderKey, $date, $host

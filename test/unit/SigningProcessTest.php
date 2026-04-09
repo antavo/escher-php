@@ -3,9 +3,9 @@
 use Escher\Signer;
 use Escher\AuthElements;
 use Escher\RequestCanonicalizer;
+use PHPUnit\Framework\TestCase;
 
-
-class SigningProcessTest extends PHPUnit_Framework_TestCase
+class SigningProcessTest extends TestCase
 {
     private $amazonFixtures = array(
         'get-vanilla',
@@ -124,7 +124,7 @@ class SigningProcessTest extends PHPUnit_Framework_TestCase
         list($method, $requestUri, $body, $headerLines) = $this->parseRawRequest($rawRequest);
         $headersToSign = array();
         foreach ($headerLines as $headerLine) {
-            if ("\t" != $headerLine{0} && false !== strpos($headerLine, ':')) {
+            if ("\t" !== substr($headerLine, 0, 1) && false !== strpos($headerLine, ':')) {
                 list ($headerKey) = explode(':', $headerLine, 2);
                 $headersToSign[]= $headerKey;
             }
@@ -160,25 +160,11 @@ class SigningProcessTest extends PHPUnit_Framework_TestCase
 
     private function hex2bin($hexstr)
     {
-        if (version_compare(PHP_VERSION, '5.4') == 1) {
-            return hex2bin($hexstr);
-        }
-        $n = strlen($hexstr);
-        $sbin="";
-        $i=0;
-        while($i<$n)
-        {
-            $a =substr($hexstr,$i,2);
-            $c = pack("H*",$a);
-            if ($i==0){$sbin=$c;}
-            else {$sbin.=$c;}
-            $i+=2;
-        }
-        return $sbin;
+        return hex2bin($hexstr);
     }
 
     private function fixture($suiteName, $fixtureName, $extension)
     {
-        return file_get_contents(dirname(__FILE__) . "/../fixtures/{$suiteName}_testsuite/{$fixtureName}.{$extension}");
+        return file_get_contents(__DIR__ . "/../fixtures/{$suiteName}_testsuite/{$fixtureName}.{$extension}");
     }
 }

@@ -8,6 +8,21 @@ The algorithm is based on [Amazon's _AWS Signature Version 4_](http://docs.aws.a
 More details will be available at our [documentation site](https://documentation.emarsys.com/).
 
 
+Requirements
+------------
+
+- PHP 8.0 or higher
+- Composer for dependency management
+
+Installation
+------------
+
+Install the package with Composer:
+
+```bash
+composer require antavo/escher-php
+```
+
 Signing a request
 -----------------
 
@@ -111,3 +126,29 @@ Configuration
 -------------
 
 TBA
+
+Testing
+-------
+
+Run the test suite locally with Composer:
+
+```bash
+composer test
+```
+
+You can also run the tests in Docker:
+
+```bash
+make install
+make test
+make lint
+```
+
+The repository includes a minimal Docker-based development setup for validating the library in a reproducible PHP 8.0 environment.
+
+Upgrade Notes
+-------------
+
+Version 2.x requires PHP 8.0 or later.
+
+If you are upgrading from the 1.x series, review your project's PHP version and dependency constraints before updating.

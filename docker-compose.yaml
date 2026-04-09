@@ -1,8 +1,11 @@
-version: '3'
 services:
-  web:
-    image: php:5.3
-    networks:
-      - default
+  php:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    working_dir: /app
     volumes:
-      - ".:/var/www/html/"
+      - .:/app
+    environment:
+      COMPOSER_HOME: /tmp/composer
+      COMPOSER_CACHE_DIR: /tmp/composer/cache

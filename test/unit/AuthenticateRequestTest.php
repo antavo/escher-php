@@ -131,6 +131,7 @@ class AuthenticateRequestTest extends TestBase
     /**
      * @test
      * @throws Exception
+     * @doesNotPerformAssertions
      */
     public function itShouldValidateRequestUsingQueryString()
     {
@@ -151,6 +152,7 @@ class AuthenticateRequestTest extends TestBase
     /**
      * @test
      * @throws Exception
+     * @doesNotPerformAssertions
      */
     public function itShouldValidatePresignedUrlRequestWithSpecialCharacters()
     {
@@ -170,12 +172,12 @@ class AuthenticateRequestTest extends TestBase
 
     /**
      * @test
-     * @expectedException Escher\Exception
-     * @expectedExceptionMessage The signatures do not match
-     * @expectedExceptionCode 6001
      */
     public function itShouldFailToValidateInvalidQueryStrings()
     {
+        $this->expectException(\Escher\Exception::class);
+        $this->expectExceptionCode('6001');
+        $this->expectExceptionMessage('The signatures do not match');
         $serverVars = array(
             'REQUEST_TIME'    => $this->strtotime('20110511T120000Z'),
             'REQUEST_METHOD'  => 'GET',
@@ -194,6 +196,7 @@ class AuthenticateRequestTest extends TestBase
     /**
      * @test
      * @throws Exception
+     * @doesNotPerformAssertions
      */
     public function itShouldValidatePresignedUrlRequestWithUnindexedArray()
     {
@@ -214,6 +217,7 @@ class AuthenticateRequestTest extends TestBase
     /**
      * @test
      * @throws Exception
+     * @doesNotPerformAssertions
      */
     public function itShouldValidatePresignedUrlRequestWithIndexedArray()
     {
@@ -234,6 +238,7 @@ class AuthenticateRequestTest extends TestBase
     /**
      * @test
      * @throws Exception
+     * @doesNotPerformAssertions
      */
     public function itShouldValidatePresignedUrlIfSignatureIsTheFirstParam()
     {
@@ -254,6 +259,7 @@ class AuthenticateRequestTest extends TestBase
     /**
      * @test
      * @throws Exception
+     * @doesNotPerformAssertions
      */
     public function itShouldValidatePresignedUrlIfSignatureIsInTheMiddleOfTheQueryString()
     {
