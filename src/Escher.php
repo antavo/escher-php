@@ -126,7 +126,13 @@ class Escher
     public function getSignature($secretKey, DateTime $date, $method, $url, $requestBody, $headerList, $signedHeaders)
     {
         list(, $path, $query) = $this->parseUrl($url);
-        return $this->calculateSignature($secretKey, $date, $method, $path, $query, $requestBody, $headerList, $signedHeaders);
+        return $this->calculateSignature($secretKey, $date, $method, $path, $query, $requestBody, $headerList, $signedHeaders, false);
+    }
+
+    public function getSignatureKeepingEncodedPlus($secretKey, DateTime $date, $method, $url, $requestBody, $headerList, $signedHeaders)
+    {
+        list(, $path, $query) = $this->parseUrl($url);
+        return $this->calculateSignature($secretKey, $date, $method, $path, $query, $requestBody, $headerList, $signedHeaders, true);
     }
 
     private function parseUrl($url)
@@ -182,7 +188,7 @@ class Escher
         return array(strtolower($authHeaderKey) => $authHeaderValue);
     }
 
-    private function calculateSignature($secretKey, $date, $method, $path, $query, $requestBody, array $headerList, array $headersToSign)
+    private function calculateSignature($secretKey, $date, $method, $path, $query, $requestBody, array $headerList, array $headersToSign, $keepEncodedPlus = false)
     {
         $hashAlgo = $this->hashAlgo;
         $algoPrefix = $this->algoPrefix;
@@ -192,14 +198,25 @@ class Escher
         foreach ($headerList as $headerKey => $headerValue) {
             $rawHeaderLines []= $headerKey . ':' . $headerValue;
         }
-        $canonicalizedRequest = EscherRequestCanonicalizer::canonicalize(
-            $method,
-            $requestUri,
-            $requestBody,
-            implode("\n", $rawHeaderLines),
-            $headersToSign,
-            $hashAlgo
-        );
+        if ($keepEncodedPlus) {
+            $canonicalizedRequest = EscherRequestCanonicalizer::canonicalizeKeepingEncodedPlus(
+                $method,
+                $requestUri,
+                $requestBody,
+                implode("\n", $rawHeaderLines),
+                $headersToSign,
+                $hashAlgo
+            );
+        } else {
+            $canonicalizedRequest = EscherRequestCanonicalizer::canonicalize(
+                $method,
+                $requestUri,
+                $requestBody,
+                implode("\n", $rawHeaderLines),
+                $headersToSign,
+                $hashAlgo
+            );
+        }
 
         $stringToSign = EscherSigner::createStringToSign(
             $this->credentialScope,
@@ -606,18 +623,42 @@ class EscherAuthElements
         $secret = $this->lookupSecretKey($this->accessKeyId, $keyDB);
 
         $headers = $helper->getHeaderList();
+        $strippedUrl = $this->stripAuthParams($helper, $vendorKey);
+        $payload = $this->isFromHeaders ? $helper->getRequestBody() : Escher::UNSIGNED_PAYLOAD;
         $calculated = $escher->getSignature(
             $secret,
             $this->dateTime,
             $helper->getRequestMethod(),
-            $this->stripAuthParams($helper, $vendorKey),
-            $this->isFromHeaders ? $helper->getRequestBody() : Escher::UNSIGNED_PAYLOAD,
+            $strippedUrl,
+            $payload,
             $headers,
             $this->getSignedHeaders()
         );
 
         $provided = $this->getSignature();
-        if ($calculated !== $provided) {
+        if ($calculated === $provided) {
+            return;
+        }
+
+        // Clients following the spec keep an encoded plus (%2B) in the query, so retry with that canonicalization
+        $urlParts = parse_url($strippedUrl);
+        $query = isset($urlParts['query']) ? $urlParts['query'] : '';
+        $isAlternateQueryDifferent = EscherRequestCanonicalizer::urlEncodeQueryString($query)
+            !== EscherRequestCanonicalizer::urlEncodeQueryStringKeepingEncodedPlus($query);
+        if (!$isAlternateQueryDifferent) {
+            throw new EscherException("The signatures do not match");
+        }
+
+        $calculatedKeepingEncodedPlus = $escher->getSignatureKeepingEncodedPlus(
+            $secret,
+            $this->dateTime,
+            $helper->getRequestMethod(),
+            $strippedUrl,
+            $payload,
+            $headers,
+            $this->getSignedHeaders()
+        );
+        if ($calculatedKeepingEncodedPlus !== $provided) {
             throw new EscherException("The signatures do not match");
         }
     }
@@ -736,11 +777,31 @@ class EscherRequestCanonicalizer
 {
     public static function canonicalize($method, $requestUri, $payload, $rawHeaders, array $headersToSign, $hashAlgo)
     {
+        return self::buildCanonicalRequest($method, $requestUri, $payload, $rawHeaders, $headersToSign, $hashAlgo, false);
+    }
+
+    public static function canonicalizeKeepingEncodedPlus($method, $requestUri, $payload, $rawHeaders, array $headersToSign, $hashAlgo)
+    {
+        return self::buildCanonicalRequest($method, $requestUri, $payload, $rawHeaders, $headersToSign, $hashAlgo, true);
+    }
+
+    public static function urlEncodeQueryString($query)
+    {
+        return self::encodeQueryString($query, false);
+    }
+
+    public static function urlEncodeQueryStringKeepingEncodedPlus($query)
+    {
+        return self::encodeQueryString($query, true);
+    }
+
+    private static function buildCanonicalRequest($method, $requestUri, $payload, $rawHeaders, array $headersToSign, $hashAlgo, $keepEncodedPlus)
+    {
         list($path, $query) = array_pad(explode('?', $requestUri, 2), 2, '');
         $lines = array();
         $lines[] = strtoupper($method);
         $lines[] = self::normalizePath($path);
-        $lines[] = self::urlEncodeQueryString($query);
+        $lines[] = self::encodeQueryString($query, $keepEncodedPlus);
 
         sort($headersToSign);
         $lines = array_merge($lines, self::canonicalizeHeaders($rawHeaders, $headersToSign));
@@ -753,7 +814,7 @@ class EscherRequestCanonicalizer
         return implode("\n", $lines);
     }
 
-    public static function urlEncodeQueryString($query)
+    private static function encodeQueryString($query, $keepEncodedPlus)
     {
         if (empty($query)) return "";
         $pairs = explode("&", $query);
@@ -767,12 +828,20 @@ class EscherRequestCanonicalizer
             $keyValues[0] = urldecode($keyValues[0]);
             $keyValues[1] = urldecode($keyValues[1]);
             $encodedParts[] = implode("=", array(
-                self::rawUrlEncode(str_replace('+', ' ', $keyValues[0])),
-                self::rawUrlEncode(str_replace('+', ' ', $keyValues[1])),
+                self::encodeQueryComponent($keyValues[0], $keepEncodedPlus),
+                self::encodeQueryComponent($keyValues[1], $keepEncodedPlus),
             ));
         }
         sort($encodedParts);
         return implode("&", $encodedParts);
+    }
+
+    private static function encodeQueryComponent($decodedComponent, $keepEncodedPlus)
+    {
+        if ($keepEncodedPlus) {
+            return self::rawUrlEncode($decodedComponent);
+        }
+        return self::rawUrlEncode(str_replace('+', ' ', $decodedComponent));
     }
 
     private static function normalizePath($path)
