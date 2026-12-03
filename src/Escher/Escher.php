@@ -139,6 +139,15 @@ class Escher
         return $this->calculateSignature($secretKey, $date, $method, $path, $query, $requestBody, $headerList, $signedHeaders);
     }
 
+    /**
+     * Same as getSignature(), but an encoded plus (%2B) stays %2B in the canonical query string.
+     */
+    public function getSignatureKeepingEncodedPlus($secretKey, \DateTime $date, $method, $url, $requestBody, $headerList, $signedHeaders)
+    {
+        list(, $path, $query) = $this->parseUrl($url);
+        return $this->calculateSignature($secretKey, $date, $method, $path, $query, $requestBody, $headerList, $signedHeaders, true);
+    }
+
     private function parseUrl($url)
     {
         $urlParts = parse_url($url);
@@ -192,7 +201,7 @@ class Escher
         return array(strtolower($authHeaderKey) => $authHeaderValue);
     }
 
-    private function calculateSignature($secretKey, $date, $method, $path, $query, $requestBody, array $headerList, array $headersToSign)
+    private function calculateSignature($secretKey, $date, $method, $path, $query, $requestBody, array $headerList, array $headersToSign, $keepEncodedPlus = false)
     {
         $hashAlgo = $this->hashAlgo;
         $algoPrefix = $this->algoPrefix;
@@ -202,14 +211,9 @@ class Escher
         foreach ($headerList as $headerKey => $headerValue) {
             $rawHeaderLines []= $headerKey . ':' . $headerValue;
         }
-        $canonicalizedRequest = RequestCanonicalizer::canonicalize(
-            $method,
-            $requestUri,
-            $requestBody,
-            implode("\n", $rawHeaderLines),
-            $headersToSign,
-            $hashAlgo
-        );
+        $canonicalizedRequest = $keepEncodedPlus
+            ? RequestCanonicalizer::canonicalizeKeepingEncodedPlus($method, $requestUri, $requestBody, implode("\n", $rawHeaderLines), $headersToSign, $hashAlgo)
+            : RequestCanonicalizer::canonicalize($method, $requestUri, $requestBody, implode("\n", $rawHeaderLines), $headersToSign, $hashAlgo);
 
         $stringToSign = Signer::createStringToSign(
             $this->credentialScope,

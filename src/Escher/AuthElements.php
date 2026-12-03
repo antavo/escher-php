@@ -164,20 +164,52 @@ class AuthElements
         $secret = $this->lookupSecretKey($this->accessKeyId, $keyDB);
 
         $headers = $helper->getHeaderList();
+        $strippedUrl = $this->stripAuthParams($helper, $vendorKey);
+        $requestBody = $this->isFromHeaders ? $helper->getRequestBody() : Escher::UNSIGNED_PAYLOAD;
         $calculated = $escher->getSignature(
             $secret,
             $this->dateTime,
             $helper->getRequestMethod(),
-            $this->stripAuthParams($helper, $vendorKey),
-            $this->isFromHeaders ? $helper->getRequestBody() : Escher::UNSIGNED_PAYLOAD,
+            $strippedUrl,
+            $requestBody,
             $headers,
             $this->getSignedHeaders()
         );
 
         $provided = $this->getSignature();
-        if ($calculated !== $provided) {
-            throw new Exception("The signatures do not match", Exception::CODE_SIGNATURE_NOT_MATCH);
+        if ($calculated === $provided) {
+            return;
         }
+
+        if ($this->hasEncodedPlusInQuery($strippedUrl)) {
+            $calculatedKeepingEncodedPlus = $escher->getSignatureKeepingEncodedPlus(
+                $secret,
+                $this->dateTime,
+                $helper->getRequestMethod(),
+                $strippedUrl,
+                $requestBody,
+                $headers,
+                $this->getSignedHeaders()
+            );
+            if ($calculatedKeepingEncodedPlus === $provided) {
+                return;
+            }
+        }
+
+        throw new Exception("The signatures do not match", Exception::CODE_SIGNATURE_NOT_MATCH);
+    }
+
+    /**
+     * Tells whether keeping the encoded plus changes the canonical query string of the given URL.
+     *
+     * @param string $url
+     * @return bool
+     */
+    private function hasEncodedPlusInQuery($url)
+    {
+        $urlParts = parse_url($url);
+        $query = isset($urlParts['query']) ? $urlParts['query'] : '';
+        return RequestCanonicalizer::urlEncodeQueryString($query) !== RequestCanonicalizer::urlEncodeQueryStringKeepingEncodedPlus($query);
     }
 
     private function lookupSecretKey($accessKeyId, $keyDB)

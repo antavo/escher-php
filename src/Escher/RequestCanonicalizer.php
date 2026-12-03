@@ -7,11 +7,37 @@ class RequestCanonicalizer
 {
     public static function canonicalize($method, $requestUri, $payload, $rawHeaders, array $headersToSign, $hashAlgo)
     {
+        return self::buildCanonicalRequest($method, $requestUri, $payload, $rawHeaders, $headersToSign, $hashAlgo, false);
+    }
+
+    /**
+     * Same as canonicalize(), but an encoded plus (%2B) stays %2B in the canonical query string.
+     */
+    public static function canonicalizeKeepingEncodedPlus($method, $requestUri, $payload, $rawHeaders, array $headersToSign, $hashAlgo)
+    {
+        return self::buildCanonicalRequest($method, $requestUri, $payload, $rawHeaders, $headersToSign, $hashAlgo, true);
+    }
+
+    public static function urlEncodeQueryString($query)
+    {
+        return self::encodeQueryString($query, false);
+    }
+
+    /**
+     * Same as urlEncodeQueryString(), but an encoded plus (%2B) stays %2B.
+     */
+    public static function urlEncodeQueryStringKeepingEncodedPlus($query)
+    {
+        return self::encodeQueryString($query, true);
+    }
+
+    private static function buildCanonicalRequest($method, $requestUri, $payload, $rawHeaders, array $headersToSign, $hashAlgo, $keepEncodedPlus)
+    {
         list($path, $query) = array_pad(explode('?', $requestUri, 2), 2, '');
         $lines = array();
         $lines[] = strtoupper($method);
         $lines[] = self::normalizePath($path);
-        $lines[] = self::urlEncodeQueryString($query);
+        $lines[] = self::encodeQueryString($query, $keepEncodedPlus);
 
         sort($headersToSign);
         $lines = array_merge($lines, self::canonicalizeHeaders($rawHeaders, $headersToSign));
@@ -24,7 +50,7 @@ class RequestCanonicalizer
         return implode("\n", $lines);
     }
 
-    public static function urlEncodeQueryString($query)
+    private static function encodeQueryString($query, $keepEncodedPlus)
     {
         if (empty($query)) return "";
         $pairs = explode("&", $query);
@@ -37,9 +63,13 @@ class RequestCanonicalizer
             }
             $keyValues[0] = urldecode($keyValues[0]);
             $keyValues[1] = urldecode($keyValues[1]);
+            if (!$keepEncodedPlus) {
+                $keyValues[0] = str_replace('+', ' ', $keyValues[0]);
+                $keyValues[1] = str_replace('+', ' ', $keyValues[1]);
+            }
             $encodedParts[] = implode("=", array(
-                self::rawUrlEncode(str_replace('+', ' ', $keyValues[0])),
-                self::rawUrlEncode(str_replace('+', ' ', $keyValues[1])),
+                self::rawUrlEncode($keyValues[0]),
+                self::rawUrlEncode($keyValues[1]),
             ));
         }
         sort($encodedParts);
